@@ -192,7 +192,7 @@ const Aichat = () => {
 
     try {
       const response = await axios.post(
-        `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=AIzaSyBKqC3-JdSNxSVwwHuZK7HiVov-7oMTDx8`,
+        `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=AIzaSyBFxVRCvOH6b0YNg3-C0oql6z_TgRvl_H4`,
         {
           contents: tempMessages.map((msg) => ({
             role: msg.sender === "user" ? "user" : "model",
