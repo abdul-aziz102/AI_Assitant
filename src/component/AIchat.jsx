@@ -1,6 +1,7 @@
 // Aichat.jsx
 import React, { useState, useEffect, useRef } from "react";
 import axios from "axios";
+// eslint-disable-next-line no-unused-vars
 import { AnimatePresence, motion } from "framer-motion";
 import { Prism as SyntaxHighlighter } from "react-syntax-highlighter";
 import { oneDark } from "react-syntax-highlighter/dist/esm/styles/prism";
@@ -8,6 +9,11 @@ import { oneDark } from "react-syntax-highlighter/dist/esm/styles/prism";
 import Navbar from "./Navbar";
 import Sidebar from "./Sidebar";
 import Chat from "./Chat";
+
+// System context for OpenAI
+const systemContext = `You are a helpful AI assistant. You provide clear, concise, and accurate answers.
+For code-related questions, format your responses with proper code blocks using markdown syntax.
+Always be professional and helpful in your responses.`;
 
 const Aichat = () => {
   const [question, setQuestion] = useState("");
@@ -42,7 +48,7 @@ const Aichat = () => {
         messages: [...messages],
         timestamp: new Date().toLocaleString()
       };
-      setHistory(prev => [newHistoryItem, ...prev.slice(0, 49)]); // Limit to 50 history items
+      setHistory(prev => [newHistoryItem, ...prev.slice(0, 49)]);
     }
     setMessages([]);
     setActiveHistory(null);
@@ -109,7 +115,7 @@ const Aichat = () => {
           clearInterval(typingIntervalRef.current);
           setIsTyping(false);
         }
-      }, 10); // Adjust typing speed here
+      }, 10);
     } else {
       setTypingProgress("");
     }
@@ -177,9 +183,17 @@ const Aichat = () => {
     return elements;
   };
 
-  // ✅ Generate AI response
+  // ✅ Generate AI response using OpenAI API
   const generateAnswer = async () => {
     if (!question.trim() || loading) return;
+
+    // Get API key directly from environment
+    const apiKey = import.meta.env.VITE_OPENAI_API_KEY;
+    
+    if (!apiKey) {
+      setError("❌ Please configure your OpenAI API key in .env file.");
+      return;
+    }
 
     const currentQuestion = question;
     const userMessage = { text: currentQuestion, sender: "user" };
@@ -191,27 +205,34 @@ const Aichat = () => {
     setError(null);
 
     try {
+      // Prepare messages in correct OpenAI format
+      const openaiMessages = [
+        { role: "system", content: systemContext },
+        ...messages.map(msg => ({
+          role: msg.sender === "user" ? "user" : "assistant",
+          content: msg.text
+        })),
+        { role: "user", content: currentQuestion }
+      ];
+
       const response = await axios.post(
-        `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=AIzaSyBFxVRCvOH6b0YNg3-C0oql6z_TgRvl_H4`,
+        "https://api.openai.com/v1/chat/completions",
         {
-          contents: tempMessages.map((msg) => ({
-            role: msg.sender === "user" ? "user" : "model",
-            parts: [{ text: msg.text }]
-          })),
-          generationConfig: {
-            temperature: 0.7,
-            topK: 40,
-            topP: 0.95,
-            maxOutputTokens: 1024,
-          }
+          model: "gpt-4o-mini", // Same as your working chatbot
+          messages: openaiMessages,
+          temperature: 0.7,
+          max_tokens: 1024,
         },
         {
-          timeout: 30000, // 30 second timeout
+          headers: {
+            "Authorization": `Bearer ${apiKey}`,
+            "Content-Type": "application/json"
+          },
+          timeout: 30000,
         }
       );
 
-      let aiText =
-        response?.data?.candidates?.[0]?.content?.parts?.[0]?.text ||
+      let aiText = response?.data?.choices?.[0]?.message?.content ||
         "⚠️ Sorry, I could not understand that.";
 
       const aiMessage = { 
@@ -239,17 +260,26 @@ const Aichat = () => {
             messages: finalMessages,
             timestamp: new Date().toLocaleString()
           };
-          return [newHistoryItem, ...prev.slice(0, 49)]; // Keep only 50 most recent
+          return [newHistoryItem, ...prev.slice(0, 49)];
         }
       });
 
     } catch (err) {
       console.error("Error:", err.response?.data || err.message);
-      const errorMessage = err.response?.status === 429 
-        ? "❌ Too many requests. Please try again later." 
-        : err.response?.status === 403 
-          ? "❌ API key error. Please check your configuration."
-          : "❌ Failed to get answer. Please check your connection and try again.";
+      
+      let errorMessage = "❌ Failed to get answer. ";
+      
+      if (err.response?.status === 401) {
+        errorMessage = "❌ Invalid API key. Please check your .env file.";
+      } else if (err.response?.status === 429) {
+        errorMessage = "❌ Too many requests. Please try again later.";
+      } else if (err.response?.status === 404) {
+        errorMessage = "❌ Model not found. Please check your model configuration.";
+      } else if (err.message.includes("timeout")) {
+        errorMessage = "❌ Request timeout. Please try again.";
+      } else if (!navigator.onLine) {
+        errorMessage = "❌ No internet connection. Please check your connection.";
+      }
       
       setError(errorMessage);
       setMessages(prev => [
@@ -317,6 +347,13 @@ const Aichat = () => {
             isSidebarOpen && !isMobile ? "ml-64" : ""
           }`}
         >
+          {!import.meta.env.VITE_OPENAI_API_KEY && (
+            <div className="p-4 bg-yellow-100 dark:bg-yellow-900 border-l-4 border-yellow-500">
+              <p className="text-yellow-800 dark:text-yellow-200">
+                ⚠️ OpenAI API key is not configured in .env file. Please add VITE_OPENAI_API_KEY=your_key
+              </p>
+            </div>
+          )}
           <Chat
             messages={messages}
             question={question}
