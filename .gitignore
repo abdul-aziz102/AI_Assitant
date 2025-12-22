@@ -1,0 +1,14 @@
+# 1. Remove .env from git tracking
+git rm --cached .env
+
+# 2. Add .env to .gitignore (if not already)
+echo ".env" >> .gitignore
+echo ".env.local" >> .gitignore
+echo ".env.*" >> .gitignore
+
+# 3. Commit the changes
+git add .gitignore
+git commit -m "Remove .env and add to gitignore"
+
+# 4. Push to GitHub
+git push origin main~
