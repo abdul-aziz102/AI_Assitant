@@ -8,6 +8,13 @@ import Sidebar from "./Sidebar";
 import Chat from "./Chat";
 
 const API_URL = import.meta.env.VITE_API_URL || "http://localhost:4000";
+const GROQ_API_KEY = import.meta.env.VITE_GROQ_API_KEY;
+const GROQ_API_URL = "https://api.groq.com/openai/v1/chat/completions";
+
+const systemContext = `You are PAK AI, a helpful and intelligent AI assistant. You provide clear, concise, and accurate answers.
+For code-related questions, format your responses with proper code blocks using markdown syntax.
+You have vision capabilities - when a user shares an image, you can see and analyze it. Describe what you see in detail.
+Always be professional and helpful in your responses.`;
 
 const Aichat = () => {
   const { user } = useAuth();
@@ -27,7 +34,6 @@ const Aichat = () => {
   const [typingProgress, setTypingProgress] = useState("");
   const [error, setError] = useState(null);
   const [selectedImage, setSelectedImage] = useState(null);
-  const [guestRemaining, setGuestRemaining] = useState(null);
   const messagesEndRef = useRef(null);
   const typingIntervalRef = useRef(null);
 
@@ -231,7 +237,7 @@ const Aichat = () => {
     });
   };
 
-  // Generate AI response via backend proxy
+  // Generate AI response directly from GROQ API
   const generateAnswer = async () => {
     if (!question.trim() || loading) return;
 
@@ -261,41 +267,40 @@ const Aichat = () => {
         : currentQuestion;
 
       // Build API messages from conversation history
-      const apiMessages = messages.map((msg) => ({
-        role: msg.sender === "user" ? "user" : "assistant",
-        content: msg.text,
-      }));
-      apiMessages.push({ role: "user", content: userContent });
+      const apiMessages = [
+        { role: "system", content: systemContext },
+        ...messages.map((msg) => ({
+          role: msg.sender === "user" ? "user" : "assistant",
+          content: msg.text,
+        })),
+        { role: "user", content: userContent },
+      ];
 
+      const model = hasImage
+        ? "meta-llama/llama-4-scout-17b-16e-instruct"
+        : "llama-3.3-70b-versatile";
+
+      // Call GROQ API directly from frontend
       const response = await axios.post(
-        `${API_URL}/api/chat/send`,
+        GROQ_API_URL,
         {
+          model,
           messages: apiMessages,
-          chatId: activeChatId,
-          hasImage,
+          temperature: 0.7,
+          max_tokens: 4096,
         },
         {
-          withCredentials: true,
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${GROQ_API_KEY}`,
+          },
           timeout: 35000,
         }
       );
 
-      if (!response.data.success) {
-        throw new Error(response.data.message || "Failed to get response.");
-      }
-
-      const aiText = response.data.message;
-
-      // Track guest rate limit
-      const remaining = response.headers["x-ratelimit-remaining"];
-      if (remaining !== undefined) {
-        setGuestRemaining(parseInt(remaining, 10));
-      }
-
-      // Update server-side chat ID
-      if (response.data.chatId) {
-        setActiveChatId(response.data.chatId);
-      }
+      const aiText =
+        response?.data?.choices?.[0]?.message?.content ||
+        "Sorry, I could not understand that.";
 
       const aiMessage = {
         text: aiText,
@@ -306,11 +311,30 @@ const Aichat = () => {
       const finalMessages = [...tempMessages, aiMessage];
       setMessages(finalMessages);
 
+      // Save chat to server for authenticated users
       if (user) {
-        // Refresh history from server to pick up new/updated chat
-        loadHistoryFromServer();
-        if (response.data.chatId && !activeHistory) {
-          setActiveHistory(response.data.chatId);
+        try {
+          const saveResponse = await axios.post(
+            `${API_URL}/api/chat/save`,
+            {
+              chatId: activeChatId,
+              userContent: userContent,
+              aiContent: aiText,
+              title: typeof userContent === "string"
+                ? userContent.substring(0, 50)
+                : "Image chat",
+            },
+            { withCredentials: true }
+          );
+          if (saveResponse.data.chatId) {
+            setActiveChatId(saveResponse.data.chatId);
+            if (!activeHistory) {
+              setActiveHistory(saveResponse.data.chatId);
+            }
+          }
+          loadHistoryFromServer();
+        } catch {
+          // Chat save failed silently - AI response already shown
         }
       } else {
         saveToLocalHistory(finalMessages, currentQuestion);
@@ -318,10 +342,16 @@ const Aichat = () => {
     } catch (err) {
       console.error("Error:", err.response?.data || err.message);
 
-      let errorMessage = err.response?.data?.message || err.message || "Failed to get answer.";
+      let errorMessage = "Failed to get answer.";
 
-      if (err.response?.status === 429) {
-        errorMessage = err.response?.data?.message || "Rate limit reached. Please try again later.";
+      if (err.response?.status === 401 || err.response?.status === 403) {
+        errorMessage = "AI service authentication error.";
+      } else if (err.response?.status === 429) {
+        errorMessage = "Rate limit reached. Please try again in a moment.";
+      } else if (err.response?.status === 400) {
+        errorMessage = "Bad request: " + (err.response?.data?.error?.message || "Unknown");
+      } else if (err.message?.includes("timeout")) {
+        errorMessage = "AI request timed out. Please try again.";
       } else if (!navigator.onLine) {
         errorMessage = "No internet connection.";
       }
@@ -389,13 +419,6 @@ const Aichat = () => {
             isSidebarOpen && !isMobile ? "ml-[270px]" : ""
           }`}
         >
-          {!user && guestRemaining !== null && guestRemaining <= 2 && (
-            <div className="p-3 mx-4 mt-2 rounded-xl bg-amber-500/5 border border-amber-500/15 text-amber-400 text-sm">
-              {guestRemaining === 0
-                ? "Guest limit reached. Sign up for unlimited access!"
-                : `${guestRemaining} free message${guestRemaining !== 1 ? "s" : ""} remaining. Sign up for unlimited access!`}
-            </div>
-          )}
           <Chat
             messages={messages}
             question={question}
