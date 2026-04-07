@@ -1,10 +1,10 @@
 import React, { useState, useEffect } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
-import { Sparkles, Menu, X, LogOut, ChevronDown } from "lucide-react";
+import { Sparkles, Menu, X, LogOut, ChevronDown, Plus } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 
-const Navbar = ({ isSidebarOpen, toggleSidebar }) => {
+const Navbar = ({ isSidebarOpen, toggleSidebar, startNewChat }) => {
   const [isProfileOpen, setIsProfileOpen] = useState(false);
   const [scrolled, setScrolled] = useState(false);
   const navigate = useNavigate();
@@ -197,6 +197,24 @@ const Navbar = ({ isSidebarOpen, toggleSidebar }) => {
         .nb-auth-signup:hover { transform: translateY(-1px); box-shadow: 0 6px 20px rgba(155,109,255,0.45); }
         .nb-auth-signup:active { transform: translateY(0); }
 
+        /* ── NEW CHAT BTN (mobile) ── */
+        .nb-new-chat {
+          display: none;
+          padding: 7px;
+          border: none;
+          cursor: pointer;
+          border-radius: 10px;
+          background: linear-gradient(135deg, var(--accent) 0%, var(--accent-2) 100%);
+          color: white;
+          box-shadow: 0 3px 12px rgba(155,109,255,0.3);
+          transition: transform 0.2s, box-shadow 0.2s;
+          align-items: center;
+          justify-content: center;
+        }
+        @media (max-width: 767px) { .nb-new-chat { display: flex; } }
+        .nb-new-chat:hover { transform: scale(1.05); box-shadow: 0 5px 18px rgba(155,109,255,0.45); }
+        .nb-new-chat:active { transform: scale(0.97); }
+
         /* ── DIVIDER LINE (sidebar indicator) ── */
         .nb-sidebar-indicator {
           width: 1px; height: 20px;
@@ -224,6 +242,9 @@ const Navbar = ({ isSidebarOpen, toggleSidebar }) => {
 
         {/* RIGHT */}
         <div className="nb-right">
+          <button className="nb-new-chat" onClick={startNewChat} aria-label="New chat">
+            <Plus size={18} />
+          </button>
           {user ? (
             <div className="nb-profile-menu">
               <button className="nb-profile-btn" onClick={() => setIsProfileOpen(!isProfileOpen)}>

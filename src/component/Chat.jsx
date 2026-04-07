@@ -150,35 +150,60 @@ const Chat = ({
     }
   }, [question]);
 
+  const questionRef = useRef(question);
+  useEffect(() => {
+    questionRef.current = question;
+  }, [question]);
+
   const toggleRecording = () => {
     if (isRecording && recognitionRef.current) {
       recognitionRef.current.stop();
       return;
     }
     const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SpeechRecognition) return;
     const recognition = new SpeechRecognition();
     recognition.continuous = true;
     recognition.interimResults = true;
-    interimBaseRef.current = question;
+    recognition.lang = navigator.language || "en-US";
+    interimBaseRef.current = questionRef.current;
+
+    let finalizedText = interimBaseRef.current;
+
     recognition.onresult = (event) => {
-      let transcript = "";
+      let newFinal = "";
+      let interim = "";
       for (let i = 0; i < event.results.length; i++) {
-        transcript += event.results[i][0].transcript;
+        if (event.results[i].isFinal) {
+          newFinal += event.results[i][0].transcript;
+        } else {
+          interim += event.results[i][0].transcript;
+        }
       }
-      const separator = interimBaseRef.current && !interimBaseRef.current.endsWith(" ") ? " " : "";
-      setQuestion(interimBaseRef.current + separator + transcript);
+      const base = interimBaseRef.current;
+      const separator = base && !base.endsWith(" ") && (newFinal || interim) ? " " : "";
+      const fullText = base + separator + newFinal + (interim ? (newFinal ? " " : "") + interim : "");
+      setQuestion(fullText);
+      if (newFinal) {
+        interimBaseRef.current = base + separator + newFinal;
+      }
     };
     recognition.onend = () => {
       setIsRecording(false);
       recognitionRef.current = null;
     };
-    recognition.onerror = () => {
+    recognition.onerror = (e) => {
+      console.error("Speech recognition error:", e.error);
       setIsRecording(false);
       recognitionRef.current = null;
     };
     recognitionRef.current = recognition;
-    recognition.start();
-    setIsRecording(true);
+    try {
+      recognition.start();
+      setIsRecording(true);
+    } catch (e) {
+      console.error("Failed to start speech recognition:", e);
+    }
   };
 
   const stripMarkdown = (text) =>
