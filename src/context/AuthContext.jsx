@@ -1,126 +1,116 @@
 import React, { createContext, useContext, useState, useEffect } from "react";
-import axios from "axios";
+import { supabase } from "../utils/supabase";
 
 const AuthContext = createContext();
 
-const API_URL = import.meta.env.VITE_API_URL || "http://localhost:4000";
-
 export const AuthProvider = ({ children }) => {
   const [user, setUser] = useState(null);
+  const [session, setSession] = useState(null);
   const [loading, setLoading] = useState(true);
 
-  useEffect(() => {
-    checkAuth();
-  }, []);
-
-  const checkAuth = async () => {
-    try {
-      const { data } = await axios.get(`${API_URL}/api/auth/user`, {
-        withCredentials: true,
-      });
-      if (data.success) {
-        setUser(data.user);
-      }
-    } catch {
-      setUser(null);
-    } finally {
-      setLoading(false);
-    }
+  // Transform Supabase user to app-friendly format
+  const formatUser = (supaUser) => {
+    if (!supaUser) return null;
+    return {
+      ...supaUser,
+      name: supaUser.user_metadata?.name || supaUser.email?.split("@")[0] || "",
+      email: supaUser.email,
+      isAccountVerified: !!supaUser.email_confirmed_at,
+    };
   };
 
-  const login = async (email, password) => {
-    const { data } = await axios.post(
-      `${API_URL}/api/auth/login`,
-      { email, password },
-      { withCredentials: true }
+  useEffect(() => {
+    // Get initial session
+    supabase.auth.getSession().then(({ data: { session } }) => {
+      setSession(session);
+      setUser(formatUser(session?.user ?? null));
+      setLoading(false);
+    });
+
+    // Listen for auth changes
+    const { data: { subscription } } = supabase.auth.onAuthStateChange(
+      (_event, session) => {
+        setSession(session);
+        setUser(formatUser(session?.user ?? null));
+      }
     );
-    if (data.success) {
-      setUser(data.user);
-    }
-    return data;
+
+    return () => subscription.unsubscribe();
+  }, []);
+
+  const login = async (email, password) => {
+    const { data, error } = await supabase.auth.signInWithPassword({
+      email,
+      password,
+    });
+    if (error) return { success: false, message: error.message };
+    return { success: true, user: data.user };
   };
 
   const signup = async (name, email, password) => {
-    const { data } = await axios.post(
-      `${API_URL}/api/auth/register`,
-      { name, email, password },
-      { withCredentials: true }
-    );
-    if (data.success) {
-      setUser(data.user);
-    }
-    return data;
-  };
-
-  const googleLogin = async (credential) => {
-    const { data } = await axios.post(
-      `${API_URL}/api/auth/google`,
-      { credential },
-      { withCredentials: true }
-    );
-    if (data.success) {
-      setUser(data.user);
-    }
-    return data;
-  };
-
-  const sendVerifyOtp = async () => {
-    const { data } = await axios.post(
-      `${API_URL}/api/auth/send-verify-otp`,
-      {},
-      { withCredentials: true }
-    );
-    return data;
-  };
-
-  const verifyEmail = async (otp) => {
-    const { data } = await axios.post(
-      `${API_URL}/api/auth/verify-email`,
-      { otp },
-      { withCredentials: true }
-    );
-    if (data.success) {
-      setUser((prev) => prev ? { ...prev, isAccountVerified: true } : prev);
-    }
-    return data;
-  };
-
-  const sendResetOtp = async (email) => {
-    const { data } = await axios.post(`${API_URL}/api/auth/send-reset-otp`, { email });
-    return data;
-  };
-
-  const resetPassword = async (email, otp, newPassword) => {
-    const { data } = await axios.post(`${API_URL}/api/auth/reset-password`, {
+    const { data, error } = await supabase.auth.signUp({
       email,
-      otp,
-      newPassword,
+      password,
+      options: { data: { name } },
     });
-    return data;
+    if (error) return { success: false, message: error.message };
+    return { success: true, user: data.user };
+  };
+
+  const googleLogin = async () => {
+    const { error } = await supabase.auth.signInWithOAuth({
+      provider: "google",
+    });
+    if (error) return { success: false, message: error.message };
+    return { success: true };
   };
 
   const logout = async () => {
-    try {
-      await axios.post(`${API_URL}/api/auth/logout`, {}, { withCredentials: true });
-    } catch {
-      // ignore
-    }
+    await supabase.auth.signOut();
     setUser(null);
+    setSession(null);
+  };
+
+  const sendResetOtp = async (email) => {
+    const { error } = await supabase.auth.resetPasswordForEmail(email);
+    if (error) return { success: false, message: error.message };
+    return { success: true, message: "Password reset email sent." };
+  };
+
+  const resetPassword = async (_email, _otp, newPassword) => {
+    const { error } = await supabase.auth.updateUser({ password: newPassword });
+    if (error) return { success: false, message: error.message };
+    return { success: true, message: "Password reset successfully!" };
+  };
+
+  // Helper to get the access token for API calls
+  const getAccessToken = async () => {
+    const { data } = await supabase.auth.getSession();
+    return data.session?.access_token ?? null;
   };
 
   return (
     <AuthContext.Provider
       value={{
         user,
+        session,
         loading,
         login,
         signup,
         googleLogin,
         logout,
-        sendVerifyOtp,
-        verifyEmail,
         sendResetOtp,
         resetPassword,
+        getAccessToken,
+        // Map user fields for backward compatibility
+        get userProfile() {
+          if (!user) return null;
+          return {
+            name: user.user_metadata?.name || user.email?.split("@")[0],
+            email: user.email,
+            isAccountVerified: !!user.email_confirmed_at,
+          };
+        },
       }}
     >
       {children}

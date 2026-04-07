@@ -149,7 +149,7 @@ const Signup = () => {
     setServerError("");
     try {
       const data = await signup(formData.name, formData.email, formData.password);
-      if (data.success) { setSuccess(true); setTimeout(() => navigate("/verify-email"), 2000); }
+      if (data.success) { setSuccess(true); setTimeout(() => navigate("/"), 2000); }
       else setServerError(data.message || "Signup failed.");
     } catch (err) {
       setServerError(err.response?.data?.message || "Signup failed. Please try again.");
@@ -701,13 +701,7 @@ const Signup = () => {
                 <div className="sg-divider sg-fu sg-fu-6"><span>or continue with</span></div>
                 <div className="sg-fu sg-fu-6" style={{ marginBottom: 16 }}>
                   <GoogleSignInButton
-                    onSuccess={(data) => {
-                      if (data.user && !data.user.isAccountVerified) {
-                        navigate("/verify-email");
-                      } else {
-                        navigate("/");
-                      }
-                    }}
+                    onSuccess={() => navigate("/")}
                     onError={(msg) => setServerError(msg)}
                   />
                 </div>

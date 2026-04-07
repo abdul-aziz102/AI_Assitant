@@ -4,7 +4,6 @@ import { useNavigate, Link } from "react-router-dom";
 import { motion, useMotionValue, useTransform, animate } from "framer-motion";
 import { useAuth } from "../context/AuthContext";
 import GoogleSignInButton from "../component/GoogleSignInButton";
-
 /* ─────────────────────────────────────────────
    Particle Canvas Background
 ───────────────────────────────────────────── */
@@ -127,11 +126,7 @@ const Login = () => {
     try {
       const data = await login(formData.email, formData.password);
       if (data.success) {
-        if (data.user && !data.user.isAccountVerified) {
-          navigate("/verify-email");
-        } else {
-          navigate("/");
-        }
+        navigate("/");
       } else setServerError(data.message || "Login failed.");
     } catch (err) {
       setServerError(err.response?.data?.message || "Login failed. Please check your credentials.");
@@ -790,13 +785,7 @@ const Login = () => {
 
             <div className="fade-up fade-up-5" style={{ marginBottom: 20 }}>
               <GoogleSignInButton
-                onSuccess={(data) => {
-                  if (data.user && !data.user.isAccountVerified) {
-                    navigate("/verify-email");
-                  } else {
-                    navigate("/");
-                  }
-                }}
+                onSuccess={() => navigate("/")}
                 onError={(msg) => setServerError(msg)}
               />
             </div>

@@ -17,7 +17,7 @@ You have vision capabilities - when a user shares an image, you can see and anal
 Always be professional and helpful in your responses.`;
 
 const Aichat = () => {
-  const { user } = useAuth();
+  const { user, getAccessToken } = useAuth();
   const [question, setQuestion] = useState("");
   const [messages, setMessages] = useState([]);
   const [loading, setLoading] = useState(false);
@@ -51,11 +51,14 @@ const Aichat = () => {
     }
   }, [user]);
 
+  const authHeaders = async () => {
+    const token = await getAccessToken();
+    return token ? { headers: { Authorization: `Bearer ${token}` } } : {};
+  };
+
   const loadHistoryFromServer = async () => {
     try {
-      const { data } = await axios.get(`${API_URL}/api/chat/history`, {
-        withCredentials: true,
-      });
+      const { data } = await axios.get(`${API_URL}/api/chat/history`, await authHeaders());
       if (data.success) {
         setHistory(
           data.chats.map((chat) => ({
@@ -90,7 +93,7 @@ const Aichat = () => {
       try {
         const { data } = await axios.get(
           `${API_URL}/api/chat/${historyItem.id}`,
-          { withCredentials: true }
+          await authHeaders()
         );
         if (data.success) {
           setActiveChatId(data.chat._id);
@@ -117,7 +120,7 @@ const Aichat = () => {
     e.stopPropagation();
     if (user) {
       try {
-        await axios.delete(`${API_URL}/api/chat/${id}`, { withCredentials: true });
+        await axios.delete(`${API_URL}/api/chat/${id}`, await authHeaders());
       } catch {
         // ignore
       }
@@ -129,7 +132,7 @@ const Aichat = () => {
   const clearAllHistory = async () => {
     if (user) {
       try {
-        await axios.delete(`${API_URL}/api/chat/all`, { withCredentials: true });
+        await axios.delete(`${API_URL}/api/chat/all`, await authHeaders());
       } catch {
         // ignore
       }
@@ -324,7 +327,7 @@ const Aichat = () => {
                 ? userContent.substring(0, 50)
                 : "Image chat",
             },
-            { withCredentials: true }
+            await authHeaders()
           );
           if (saveResponse.data.chatId) {
             setActiveChatId(saveResponse.data.chatId);
